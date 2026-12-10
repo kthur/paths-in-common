@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: paths-in-common-compare
+    runtime: node
+    plan: free
+    buildCommand: node --version
+    startCommand: node server/index.mjs
+    envVars:
+      - key: NODE_VERSION
+        value: 22
