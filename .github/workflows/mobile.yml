@@ -1,0 +1,105 @@
+name: Mobile builds
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  CI: "1"
+  EXPO_NO_TELEMETRY: "1"
+  EXPO_PUBLIC_COMPARE_URL: ${{ vars.COMPARE_SERVER_URL }}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+  android:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+      - run: npx expo prebuild --platform android --no-install
+      - name: Build standalone APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease --max-workers=2 -PreactNativeArchitectures=arm64-v8a,x86_64
+      - run: cp android/app/build/outputs/apk/release/app-release.apk paths-in-common.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Android-APK
+          path: paths-in-common.apk
+          if-no-files-found: error
+  ios:
+    needs: verify
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx expo prebuild --platform ios --no-install
+      - run: cd ios && pod install
+      - name: Build standalone simulator app
+        shell: bash
+        run: |
+          set -euo pipefail
+          workspace=$(find ios -maxdepth 1 -name '*.xcworkspace' -print -quit)
+          project=$(find ios -maxdepth 1 -name '*.xcodeproj' -print -quit)
+          scheme=$(basename "$project" .xcodeproj)
+          xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/xcode.log" 2>&1 || { tail -150 "$RUNNER_TEMP/xcode.log"; exit 1; }
+          app=$(find build/Build/Products/Release-iphonesimulator -maxdepth 1 -name '*.app' -print -quit)
+          ditto -c -k --keepParent "$app" paths-in-common-ios-simulator.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iOS-Simulator
+          path: paths-in-common-ios-simulator.zip
+          if-no-files-found: error
+      - name: Archive signed iPhone app
+        env:
+          CERT: ${{ secrets.IOS_CERTIFICATE_P12 }}
+          PASS: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          PROFILE: ${{ secrets.IOS_PROVISIONING_PROFILE }}
+        run: |
+          if [[ -n "$CERT" && -n "$PROFILE" ]]; then bash scripts/sign-ios.sh; fi
+      - uses: actions/upload-artifact@v4
+        if: ${{ hashFiles('paths-in-common.ipa') != '' }}
+        with:
+          name: iPhone-IPA
+          path: paths-in-common.ipa
+  release:
+    needs: [android, ios]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Publish downloadable files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "build-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}" artifacts/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "모바일 빌드 ${GITHUB_RUN_NUMBER}" --notes "Android 기기용 APK와 macOS의 iOS 시뮬레이터용 앱입니다. 서명 구성이 있는 빌드에는 등록 기기용 IPA도 포함됩니다."

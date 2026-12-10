@@ -1,0 +1,15 @@
+import React,{useEffect,useMemo,useRef,useState} from 'react';
+import {Linking,View} from 'react-native';
+import {WebView} from 'react-native-webview';
+import html from './map-html';
+import type {Photo} from './library';
+export function MapPanel({photos,index,onMarker}:{photos:Photo[];index:number;onMarker:(i:number)=>void}) {
+  const ref=useRef<WebView>(null);
+  const [ready,setReady]=useState(false);
+  const points=useMemo(()=>photos.flatMap((p,i)=>p.point?[{i,lat:p.point.latitude,lon:p.point.longitude}]:[]),[photos]);
+  useEffect(()=>{if(ready) ref.current?.injectJavaScript('window.update('+JSON.stringify(points)+','+index+',true);true;');},[points,index,ready]);
+  const source=useMemo(()=>({html,baseUrl:'https://paths-in-common.local/'}),[]);
+  return <View style={{height:255,borderRadius:20,overflow:'hidden'}}><WebView ref={ref} source={source} originWhitelist={['*']} applicationNameForUserAgent="PathsInCommon/0.1 (github.com/kthur/paths-in-common)" onLoadEnd={()=>setReady(true)} onShouldStartLoadWithRequest={r=>{
+    if(r.url.startsWith('https://www.openstreetmap.org/')) {void Linking.openURL(r.url);return false;}return true;
+  }} onMessage={e=>{const i=Number(e.nativeEvent.data);if(Number.isInteger(i)&&photos[i])onMarker(i);}}/></View>;
+}
