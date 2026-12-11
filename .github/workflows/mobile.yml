@@ -72,6 +72,24 @@ jobs:
           xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/xcode.log" 2>&1 || { tail -150 "$RUNNER_TEMP/xcode.log"; exit 1; }
           app=$(find build/Build/Products/Release-iphonesimulator -maxdepth 1 -name '*.app' -print -quit)
           ditto -c -k --keepParent "$app" paths-in-common-ios-simulator.zip
+      - name: Launch app in iPhone simulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for runtime,devices in reversed(list(json.load(sys.stdin)["devices"].items())) if ".iOS-" in runtime for d in devices if d["name"].startswith("iPhone")))')
+          xcrun simctl boot "$device" || xcrun simctl bootstatus "$device" -b
+          xcrun simctl bootstatus "$device" -b
+          app=$(find build/Build/Products/Release-iphonesimulator -maxdepth 1 -name '*.app' -print -quit)
+          xcrun simctl install "$device" "$app"
+          launch=$(xcrun simctl launch "$device" app.pathsincommon.mobile)
+          pid=$(echo "$launch" | awk '{print $NF}')
+          sleep 10
+          kill -0 "$pid"
+          xcrun simctl io "$device" screenshot "$RUNNER_TEMP/paths-simulator.png"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Simulator-preview
+          path: ${{ runner.temp }}/paths-simulator.png
       - uses: actions/upload-artifact@v4
         with:
           name: iOS-Simulator
@@ -99,6 +117,7 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
+          pattern: "{Android-APK,iOS-Simulator,iPhone-IPA}"
       - name: Publish downloadable files
         env:
           GH_TOKEN: ${{ github.token }}

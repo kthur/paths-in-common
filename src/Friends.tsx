@@ -12,6 +12,7 @@ type Match = {
   other: string;
   otherDay: string;
   otherTime: number;
+  samePlace?: boolean;
 };
 type Result = {
   joined: boolean;
@@ -134,6 +135,7 @@ export function Friends({ photos }: { photos: Photo[] }) {
           time: p.time,
           day: p.day,
           category: p.category,
+          place: p.place?.slice(0, 100),
           ...p.point,
         })),
       },
@@ -183,8 +185,8 @@ export function Friends({ photos }: { photos: Photo[] }) {
           <Text style={s.body}>
             내 지도에서 고른 기간의 사진 중 위치가 있는{" "}
             {photos.filter((p) => p.point).length}장의 좌표, 촬영 시각, 선택한
-            장소 유형을 비교 서버로 보냅니다. 친구에게는 200m 이내의 공통 기록과
-            겹치는 취향만 나타나요. 비교는 24시간 동안 유지됩니다.
+            장소 이름과 유형을 비교 서버로 보냅니다. 친구에게는 200m 이내의 공통
+            기록과 겹치는 취향만 나타나요. 비교는 24시간 동안 유지됩니다.
           </Text>
           <Field
             label="비교 서버 주소"
@@ -317,7 +319,8 @@ export function Friends({ photos }: { photos: Photo[] }) {
                 <View style={s.card}>
                   <Text style={s.sub}>
                     {mine.place
-                      ? mine.place + " 근처"
+                      ? mine.place +
+                        (match.samePlace ? " · 같은 장소" : " 근처")
                       : "두 사람이 다녀간 근처"}
                   </Text>
                   <Text style={s.small}>

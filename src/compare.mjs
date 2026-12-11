@@ -33,6 +33,10 @@ export function compare(mine, theirs, filter = "all") {
             other: closest.id,
             otherDay: closest.day,
             otherTime: closest.time,
+            samePlace:
+              !!a.place &&
+              a.place.trim().normalize("NFC") ===
+                closest.place?.trim().normalize("NFC"),
           },
         ]
       : [];

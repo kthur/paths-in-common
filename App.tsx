@@ -15,7 +15,8 @@ import {
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import Storage from "@react-native-async-storage/async-storage";
 import * as Picker from "expo-document-picker";
-import { File } from "expo-file-system";
+import { File, Paths } from "expo-file-system";
+import { VisitBrowser } from "./src/VisitBrowser";
 import { albums, readPhotos, type Photo } from "./src/library";
 import { MapPanel } from "./src/MapPanel";
 import { Friends } from "./src/Friends";
@@ -61,6 +62,8 @@ function Journal() {
   useEffect(() => {
     void run(async () => {
       try {
+        const visitFile = new File(Paths.document, "visits.json");
+        if (visitFile.exists) setVisits(JSON.parse(await visitFile.text()));
         const saved = await Storage.getItem("journal");
         if (saved) {
           const data = JSON.parse(saved);
@@ -119,7 +122,10 @@ function Journal() {
       if (file.size > 60 * 1024 * 1024)
         throw Error("60MB 이하의 타임라인 파일을 선택해 주세요.");
       const list = parseVisits(JSON.parse(await file.text()));
-      setVisits(list);
+      if (list.length) {
+        new File(Paths.document, "visits.json").write(JSON.stringify(list));
+        setVisits(list);
+      }
       Alert.alert(
         "타임라인 가져오기",
         list.length +
@@ -382,6 +388,34 @@ function Journal() {
                 label="구글 타임라인 파일 가져오기"
                 onPress={() => void importTimeline()}
               />
+              {visits.length > 0 && (
+                <VisitBrowser
+                  visits={visits}
+                  photos={photos}
+                  openPhoto={(i) => {
+                    change(i);
+                    Alert.alert("내 지도에서 선택한 사진", photos[i].title);
+                  }}
+                  clear={() =>
+                    Alert.alert(
+                      "방문 기록을 지울까요?",
+                      "기기에 가져온 구글 방문 목록을 삭제합니다.",
+                      [
+                        { text: "취소" },
+                        {
+                          text: "지우기",
+                          onPress: () =>
+                            void run(async () => {
+                              const f = new File(Paths.document, "visits.json");
+                              if (f.exists) f.delete();
+                              setVisits([]);
+                            }),
+                        },
+                      ],
+                    )
+                  }
+                />
+              )}
             </>
           ) : (
             <>

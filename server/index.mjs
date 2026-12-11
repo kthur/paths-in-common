@@ -49,6 +49,8 @@ function records(data) {
       longitude,
       day,
       category: categories.includes(p.category) ? p.category : undefined,
+      place:
+        typeof p.place === "string" ? p.place.trim().slice(0, 100) : undefined,
     };
   });
 }
