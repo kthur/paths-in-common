@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Alert, Image, ScrollView, Share, Text, View } from "react-native";
-import Storage from "@react-native-async-storage/async-storage";
+import { saveList, loadList, removeList } from "./cache";
 import * as Secure from "expo-secure-store";
 import { Button, Field, s } from "./ui";
 import { makeAlbum, thumbnail } from "./album";
@@ -66,9 +66,9 @@ export function Friends({ photos }: { photos: Photo[] }) {
   useEffect(() => {
     void (async () => {
       try {
-        const saved = await Storage.getItem("room");
+        const saved = await loadList("room");
         const key = await Secure.getItemAsync("room-key");
-        if (saved && key) setSession({ ...JSON.parse(saved), key });
+        if (saved && key) setSession({ ...saved, key });
       } catch {
         Alert.alert("저장된 초대를 불러올 수 없어요.");
       } finally {
@@ -142,13 +142,13 @@ export function Friends({ photos }: { photos: Photo[] }) {
     );
     const local = { base, id: data.id, list };
     await Secure.setItemAsync("room-key", data.key);
-    await Storage.setItem("room", JSON.stringify(local));
+    await saveList("room", list, { base, id: data.id });
     setSession({ ...local, key: data.key });
   }
   async function clear(remote: boolean) {
     if (remote && session)
       await api(session.base, "/rooms/" + session.id, "DELETE", session.key);
-    await Storage.removeItem("room");
+    await removeList("room");
     await Secure.deleteItemAsync("room-key");
     setResult(null);
     setSession(null);

@@ -1,6 +1,7 @@
 import * as Media from "expo-media-library";
 import { PermissionsAndroid, Platform } from "react-native";
 
+import { cachedPage, savePage } from "./cache";
 export type Point = { latitude: number; longitude: number };
 export type Photo = {
   id: string;
@@ -40,7 +41,8 @@ export async function readPhotos(
   album: string | undefined,
   start: string,
   end: string,
-  onProgress: (n: number) => void,
+  onProgress: (n: number, total: number) => void,
+  previous: Photo[] = [],
 ) {
   if (
     (start && !validDay(start)) ||
@@ -48,15 +50,19 @@ export async function readPhotos(
     (start && end && start > end)
   )
     throw Error("기간을 YYYY-MM-DD 형식과 날짜 순서에 맞춰 주세요.");
+  const permission = await Media.getPermissionsAsync(false, ["photo"]);
+  if (!permission.granted) throw Error("사진 접근 권한을 확인해 주세요.");
   const until = end ? new Date(end + "T00:00:00") : undefined;
   if (until) until.setDate(until.getDate() + 1);
   const out: Photo[] = [];
+  const edits = new Map(previous.map((p) => [p.id, p]));
+  const seen = new Set<string>();
   let after: string | undefined;
   for (;;) {
     const page: Media.PagedInfo<Media.Asset> = await Media.getAssetsAsync({
       album,
       after,
-      first: 60,
+      first: 150,
       mediaType: "photo",
       sortBy: [[Media.SortBy.creationTime, true]],
       createdAfter: start
@@ -64,14 +70,23 @@ export async function readPhotos(
         : undefined,
       createdBefore: until?.getTime(),
     });
+    const cached = await cachedPage(page.assets.map((a) => a.id));
+    const updates: [string, number, string][] = [];
     for (let i = 0; i < page.assets.length; i += 8) {
       const group = await Promise.all(
         page.assets.slice(i, i + 8).map(async (asset) => {
+          const hit = cached.get(asset.id);
+          if (
+            hit &&
+            hit.modified === asset.modificationTime &&
+            hit.photo.time === asset.creationTime
+          )
+            return hit.photo;
           const info = await Media.getAssetInfoAsync(asset, {
             shouldDownloadFromNetwork: false,
           }).catch(() => null);
           const point = info?.location;
-          return {
+          const photo: Photo = {
             id: asset.id,
             uri: info?.localUri || asset.uri,
             time: asset.creationTime,
@@ -84,19 +99,36 @@ export async function readPhotos(
                 ? point
                 : undefined,
           };
+          if (info)
+            updates.push([
+              asset.id,
+              asset.modificationTime,
+              JSON.stringify(photo),
+            ]);
+          return photo;
         }),
       );
-      out.push(...group);
+      for (const p of group) {
+        if (seen.has(p.id)) continue;
+        seen.add(p.id);
+        const old = edits.get(p.id);
+        if (old) {
+          p.place = old.place;
+          p.category = old.category;
+          if (!p.point && old.inferred && old.time === p.time) {
+            p.point = old.point;
+            p.inferred = true;
+          }
+        }
+        out.push(p);
+      }
     }
-    onProgress(out.length);
+    await savePage(updates);
+    onProgress(out.length, page.totalCount);
     if (!page.hasNextPage) break;
-    if (out.length >= 500)
-      throw Error(
-        "한 번에 500장까지 볼 수 있어요. 앨범이나 기간을 좁혀 주세요.",
-      );
+    if (!page.endCursor || page.endCursor === after)
+      throw Error("사진 목록을 다시 불러와 주세요.");
     after = page.endCursor;
   }
-  if (out.length > 500)
-    throw Error("기간을 좁혀 사진 500장 이하를 선택해 주세요.");
   return out.sort((a, b) => a.time - b.time);
 }

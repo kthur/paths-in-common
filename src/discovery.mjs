@@ -21,8 +21,12 @@ export function discoveries(mine, theirs, matches) {
     .slice()
     .sort((a, b) => own.get(a.mine).time - own.get(b.mine).time);
   const paths = [];
+  const earliest = new Map();
   for (const match of ordered) {
     const point = own.get(match.mine);
+    const key = [point.latitude, point.longitude].join(",");
+    if (earliest.get(key) <= match.otherTime) continue;
+    earliest.set(key, match.otherTime);
     let best = [];
     for (const prior of paths) {
       const tail = prior.at(-1);
@@ -38,6 +42,7 @@ export function discoveries(mine, theirs, matches) {
     const next = [...best, match];
     if (next.length === 3) return { interests, route: next.map((p) => p.mine) };
     paths.push(next);
+    if (paths.length > 256) paths.shift();
   }
   return { interests, route: [] };
 }

@@ -22,14 +22,23 @@ export function MapPanel({
     [photos],
   );
   useEffect(() => {
-    if (ready)
+    if (!ready) return;
+    for (let start = 0; start < Math.max(1, points.length); start += 2000) {
+      const batch = points.slice(start, start + 2000);
       ref.current?.injectJavaScript(
-        "window.update(" +
-          JSON.stringify(points) +
+        "window.addPoints(" +
+          JSON.stringify(batch) +
           "," +
-          index +
-          ",true);true;",
+          (start === 0) +
+          "," +
+          (start + 2000 >= points.length) +
+          ");true;",
       );
+    }
+  }, [points, ready]);
+  useEffect(() => {
+    if (ready)
+      ref.current?.injectJavaScript("window.focusPhoto(" + index + ");true;");
   }, [points, index, ready]);
   const source = useMemo(
     () => ({ html, baseUrl: "https://paths-in-common.local/" }),

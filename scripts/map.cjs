@@ -1,12 +1,35 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const base = path.dirname(require.resolve("leaflet/package.json"));
-const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><style>${fs.readFileSync(path.join(base, "dist/leaflet.css"), "utf8")}html,body,#map{height:100%;margin:0;background:#e1e6da}</style></head><body><div id="map"></div><script>${fs.readFileSync(path.join(base, "dist/leaflet.js"), "utf8")}</script><script>
+const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><style>${fs.readFileSync(path.join(base, "dist/leaflet.css"), "utf8")}.leaflet-tooltip.count{background:transparent;box-shadow:none;border:0;color:white;font-weight:bold;font-size:11px}html,body,#map{height:100%;margin:0;background:#e1e6da}</style></head><body><div id="map"></div><script>${fs.readFileSync(path.join(base, "dist/leaflet.js"), "utf8")}</script><script>
 const map=L.map('map',{zoomControl:false,attributionControl:false}).setView([36.4,127.8],6);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19}).addTo(map);
 L.control.attribution({prefix:false}).addAttribution('© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>').addTo(map);
 const layer=L.layerGroup().addTo(map);
-window.update=(points,index,focus)=>{layer.clearLayers();points.forEach(p=>{const selected=p.i===index; L.circleMarker([p.lat,p.lon],{radius:selected?10:6,color:'#fff',weight:2,fillColor:selected?'#ab5331':'#225b48',fillOpacity:1}).addTo(layer).on('click',()=>window.ReactNativeWebView.postMessage(String(p.i)));}); const p=points.find(p=>p.i===index); if(focus && p)map.setView([p.lat,p.lon],14);};
+let points=[], selected=-1;
+function draw(){
+  layer.clearLayers();
+  const groups=new Map(), bounds=map.getBounds().pad(.12);
+  for(const p of points){
+    if(!bounds.contains([p.lat,p.lon]))continue;
+    const pixel=map.project([p.lat,p.lon]);
+    const key=Math.floor(pixel.x/48)+','+Math.floor(pixel.y/48);
+    const group=groups.get(key)||{point:p,count:0};
+    group.count++;
+    if(p.i===selected)group.point=p;
+    groups.set(key,group);
+  }
+  for(const {point:p,count} of groups.values()){
+    const color=p.i===selected?'#ab5331':'#225b48';
+    const marker=L.circleMarker([p.lat,p.lon],{radius:count>1?17:8,color:'#fff',weight:2,fillColor:color,fillOpacity:1}).addTo(layer);
+    if(count>1)marker.bindTooltip(String(count),{permanent:true,direction:'center',className:'count'});
+    marker.on('click',()=>{if(count>1&&map.getZoom()<16)map.setView([p.lat,p.lon],Math.min(16,map.getZoom()+3));else window.ReactNativeWebView.postMessage(String(p.i));});
+  }
+}
+map.on('moveend',draw);
+window.focusPhoto=(i)=>{selected=i;const p=points.find(x=>x.i===i);if(p)map.setView([p.lat,p.lon],Math.max(14,map.getZoom()),{animate:false});draw();};
+window.addPoints=(batch,reset,last)=>{if(reset)points=[];for(const p of batch)points.push(p);if(last)draw();};
+
 </script></body></html>`;
 const dest = path.join(__dirname, "../src/map-html.ts");
 const output = "export default " + JSON.stringify(html) + ";\n";

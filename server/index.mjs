@@ -23,8 +23,8 @@ async function body(req, limit) {
   }
 }
 function records(data) {
-  if (!Array.isArray(data) || !data.length || data.length > 500)
-    fail(400, "위치가 있는 사진을 1~500장 선택해 주세요.");
+  if (!Array.isArray(data) || !data.length)
+    fail(400, "위치가 있는 사진을 한 장 이상 선택해 주세요.");
   const ids = new Set();
   return data.map((p) => {
     if (
@@ -74,7 +74,7 @@ export function makeServer() {
       sweep();
       const url = new URL(req.url, "http://localhost");
       if (req.method === "POST" && url.pathname === "/rooms") {
-        const list = records((await body(req, 160000)).records);
+        const list = records((await body(req, 64 * 1024 * 1024)).records);
         if (rooms.size >= 500) fail(503, "잠시 후 다시 시도해 주세요.");
         const id = randomBytes(12).toString("hex"),
           key = token();
@@ -88,7 +88,7 @@ export function makeServer() {
       const room = prefix === "rooms" && rooms.get(id);
       if (!room) fail(404, "초대가 만료되었거나 종료되었습니다.");
       if (action === "join" && req.method === "POST") {
-        const list = records((await body(req, 160000)).records);
+        const list = records((await body(req, 64 * 1024 * 1024)).records);
         if (!rooms.has(id) || room.people.length !== 1)
           fail(409, "이미 사용했거나 종료된 초대입니다.");
         const key = token();

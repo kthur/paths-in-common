@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  FlatList,
   Alert,
   Image,
   Linking,
@@ -17,7 +18,8 @@ import Storage from "@react-native-async-storage/async-storage";
 import * as Picker from "expo-document-picker";
 import { File, Paths } from "expo-file-system";
 import { VisitBrowser } from "./src/VisitBrowser";
-import { albums, readPhotos, type Photo } from "./src/library";
+import { loadList, saveList } from "./src/cache";
+import { validDay, albums, readPhotos, type Photo } from "./src/library";
 import { MapPanel } from "./src/MapPanel";
 import { Friends } from "./src/Friends";
 import { Button, colors, Field, s } from "./src/ui";
@@ -44,6 +46,7 @@ function Journal() {
   const [note, setNote] = useState(""),
     [chosen, setChosen] = useState<string[]>([]);
   const photo = photos[index];
+  const [page, setPage] = useState(0);
   const [place, setPlace] = useState(""),
     [details, setDetails] = useState(false);
   useEffect(() => {
@@ -64,13 +67,44 @@ function Journal() {
       try {
         const visitFile = new File(Paths.document, "visits.json");
         if (visitFile.exists) setVisits(JSON.parse(await visitFile.text()));
-        const saved = await Storage.getItem("journal");
+        const saved = await loadList("journal");
         if (saved) {
-          const data = JSON.parse(saved);
+          const data = saved;
+          setSelected(data.album || "");
           setPhotos(data.photos);
           setTitle(data.title);
           setStart(data.start);
           setEnd(data.end);
+        }
+        const pending = await Storage.getItem("pending");
+        const selection = pending ? JSON.parse(pending) : saved;
+        if (selection) {
+          const album = selection.selected ?? selection.album ?? "";
+          const name = selection.name ?? selection.title;
+          setSelected(album);
+          setStart(selection.start);
+          setEnd(selection.end);
+          setBusy("사진 변경 확인 중");
+          const list = await readPhotos(
+            album || undefined,
+            selection.start,
+            selection.end,
+            (n, total) => setBusy(n + " / " + total + "장 동기화 중"),
+            saved?.photos || [],
+          );
+          await saveList("journal", list, {
+            title: name,
+            start: selection.start,
+            end: selection.end,
+            album,
+          });
+          await Storage.removeItem("pending");
+          setPage(0);
+          setChosen([]);
+          setIndex(0);
+          setNear([]);
+          setPhotos(list);
+          setTitle(name);
         }
       } finally {
         setRestored(true);
@@ -78,23 +112,46 @@ function Journal() {
     });
   }, []);
   async function persist(list: Photo[], name: string) {
-    await Storage.setItem(
-      "journal",
-      JSON.stringify({ photos: list, title: name, start, end }),
-    );
+    if (busy && !picker)
+      throw Error("사진 동기화가 끝난 뒤 다시 저장해 주세요.");
+    await saveList("journal", list, {
+      title: name,
+      start,
+      end,
+      album: selected,
+    });
     setPhotos(list);
     setTitle(name);
   }
   const load = () =>
     run(async () => {
+      if (
+        (start && !validDay(start)) ||
+        (end && !validDay(end)) ||
+        (start && end && start > end)
+      )
+        throw Error("날짜 형식과 순서를 확인해 주세요.");
       setBusy("불러오는 중");
-      const list = await readPhotos(selected || undefined, start, end, (n) =>
-        setBusy(n + "장 불러오는 중"),
+      setPicker(false);
+      const name = options.find((a) => a.id === selected)?.title || "모든 사진";
+      await Storage.setItem(
+        "pending",
+        JSON.stringify({ selected, start, end, name }),
       );
+      const list = await readPhotos(
+        selected || undefined,
+        start,
+        end,
+        (n, total) => setBusy(n + " / " + total + "장 분석 중"),
+        photos,
+      );
+
+      setPage(0);
       await persist(
         list,
         options.find((a) => a.id === selected)?.title || "모든 사진",
       );
+      await Storage.removeItem("pending");
       setIndex(0);
       setNear([]);
       setChosen([]);
@@ -182,6 +239,7 @@ function Journal() {
         </Text>
         <Text style={s.heading}>우리의 발자국</Text>
       </View>
+      {!!busy && <Text style={s.small}>{busy}</Text>}
       {tab === "friend" ? (
         <Friends photos={photos} />
       ) : (
@@ -205,8 +263,11 @@ function Journal() {
                   <Text style={s.sub}>
                     이 근처에서 찍은 사진 · {near.length}장
                   </Text>
-                  <ScrollView horizontal>
-                    {near.map((i) => (
+                  <FlatList
+                    horizontal
+                    data={near}
+                    keyExtractor={String}
+                    renderItem={({ item: i }) => (
                       <Pressable
                         accessibilityLabel={photos[i].day + " 사진 보기"}
                         key={i}
@@ -222,8 +283,8 @@ function Journal() {
                           }}
                         />
                       </Pressable>
-                    ))}
-                  </ScrollView>
+                    )}
+                  />
                   <Button label="근처 목록 닫기" onPress={() => setNear([])} />
                 </View>
               )}
@@ -420,11 +481,28 @@ function Journal() {
           ) : (
             <>
               <Text style={s.sub}>기념 앨범</Text>
+              {photos.length > 60 && (
+                <View style={s.row}>
+                  <Button
+                    label="이전 목록"
+                    disabled={!page}
+                    onPress={() => setPage(page - 1)}
+                  />
+                  <Text>
+                    {page + 1} / {Math.ceil(photos.length / 60)}
+                  </Text>
+                  <Button
+                    label="다음 목록"
+                    disabled={(page + 1) * 60 >= photos.length}
+                    onPress={() => setPage(page + 1)}
+                  />
+                </View>
+              )}
               <Text style={s.small}>
                 담고 싶은 사진을 최대 12장 선택하세요.
               </Text>
               <View style={s.row}>
-                {photos.map((p) => (
+                {photos.slice(page * 60, page * 60 + 60).map((p) => (
                   <Pressable
                     key={p.id}
                     accessibilityLabel={p.title}
@@ -523,11 +601,6 @@ function Journal() {
                 />
               )}
             </>
-          )}
-          {!!busy && (
-            <Text accessibilityLiveRegion="polite" style={s.small}>
-              {busy}
-            </Text>
           )}
         </ScrollView>
       )}
