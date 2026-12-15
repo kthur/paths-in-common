@@ -28,6 +28,7 @@ import { makeAlbum } from "./src/album";
 import { Vault } from "./src/Vault";
 
 function Journal() {
+  const [movingMap, setMovingMap] = useState(false);
   const [tab, setTab] = useState("map"),
     [photos, setPhotos] = useState<Photo[]>([]),
     [index, setIndex] = useState(0);
@@ -244,6 +245,7 @@ function Journal() {
         <Friends photos={photos} />
       ) : (
         <ScrollView
+          scrollEnabled={!movingMap}
           contentContainerStyle={s.pad}
           keyboardShouldPersistTaps="handled"
         >
@@ -257,7 +259,12 @@ function Journal() {
                   onPress={() => void open()}
                 />
               </View>
-              <MapPanel photos={photos} index={index} onMarker={marker} />
+              <MapPanel
+                onTouch={setMovingMap}
+                photos={photos}
+                index={index}
+                onMarker={marker}
+              />
               {near.length > 0 && (
                 <View style={s.card}>
                   <Text style={s.sub}>
@@ -451,6 +458,7 @@ function Journal() {
               />
               {visits.length > 0 && (
                 <VisitBrowser
+                  onTouch={setMovingMap}
                   visits={visits}
                   photos={photos}
                   openPhoto={(i) => {

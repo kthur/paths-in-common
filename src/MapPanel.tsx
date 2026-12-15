@@ -1,17 +1,21 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Linking, View } from "react-native";
 import { WebView } from "react-native-webview";
+import { Button, s } from "./ui";
 import html from "./map-html";
 import type { Photo } from "./library";
 export function MapPanel({
   photos,
   index,
   onMarker,
+  onTouch,
 }: {
+  onTouch: (active: boolean) => void;
   photos: Photo[];
   index: number;
   onMarker: (i: number) => void;
 }) {
+  useEffect(() => () => onTouch(false), [onTouch]);
   const ref = useRef<WebView>(null);
   const [ready, setReady] = useState(false);
   const points = useMemo(
@@ -45,25 +49,63 @@ export function MapPanel({
     [],
   );
   return (
-    <View style={{ height: 255, borderRadius: 20, overflow: "hidden" }}>
-      <WebView
-        ref={ref}
-        source={source}
-        originWhitelist={["*"]}
-        applicationNameForUserAgent="PathsInCommon/0.1 (github.com/kthur/paths-in-common)"
-        onLoadEnd={() => setReady(true)}
-        onShouldStartLoadWithRequest={(r) => {
-          if (r.url.startsWith("https://www.openstreetmap.org/")) {
-            void Linking.openURL(r.url);
-            return false;
+    <View style={{ gap: 8 }}>
+      <View
+        style={{ height: 310, borderRadius: 20, overflow: "hidden" }}
+        onTouchStart={() => onTouch(true)}
+        onTouchEnd={(event) => {
+          if (!event.nativeEvent.touches.length) onTouch(false);
+        }}
+        onTouchCancel={() => onTouch(false)}
+      >
+        <WebView
+          ref={ref}
+          nestedScrollEnabled
+          scrollEnabled={false}
+          bounces={false}
+          overScrollMode="never"
+          source={source}
+          originWhitelist={["*"]}
+          applicationNameForUserAgent="PathsInCommon/0.1 (github.com/kthur/paths-in-common)"
+          onLoadEnd={() => setReady(true)}
+          onShouldStartLoadWithRequest={(r) => {
+            if (r.url.startsWith("https://www.openstreetmap.org/")) {
+              void Linking.openURL(r.url);
+              return false;
+            }
+            return true;
+          }}
+          onMessage={(e) => {
+            const i = Number(e.nativeEvent.data);
+            if (Number.isInteger(i) && photos[i]) onMarker(i);
+          }}
+        />
+      </View>
+      <View style={s.row}>
+        <Button
+          label="세계 전체"
+          disabled={!ready}
+          onPress={() =>
+            ref.current?.injectJavaScript("window.worldView();true;")
           }
-          return true;
-        }}
-        onMessage={(e) => {
-          const i = Number(e.nativeEvent.data);
-          if (Number.isInteger(i) && photos[i]) onMarker(i);
-        }}
-      />
+        />
+        <Button
+          label="전체 위치"
+          disabled={!ready || !points.length}
+          onPress={() =>
+            ref.current?.injectJavaScript("window.photoView();true;")
+          }
+        />
+        <Button
+          label="선택 위치"
+          disabled={!ready || !photos[index]?.point}
+          onPress={() =>
+            ref.current?.injectJavaScript(
+              "window.focusPhoto(" + index + ");true;",
+            )
+          }
+        />
+      </View>
     </View>
   );
 }

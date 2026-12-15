@@ -7,11 +7,13 @@ import { Button, s } from "./ui";
 
 export function VisitBrowser({
   visits,
+  onTouch,
   photos,
   openPhoto,
   clear,
 }: {
   visits: Visit[];
+  onTouch: (active: boolean) => void;
   photos: Photo[];
   openPhoto: (i: number) => void;
   clear: () => void;
@@ -21,20 +23,18 @@ export function VisitBrowser({
   const visit = visits[active];
   const points = useMemo(
     () =>
-      visits
-        .slice(Math.max(0, active - 20), active + 21)
-        .map((v, i) => ({
-          id: String(i),
-          time: v.start,
-          day: dateKey(v.start),
-          title: "방문 기록",
-          uri: "",
-          point: v.point,
-        })),
-    [visits, active],
+      visits.map((v, i) => ({
+        id: String(i),
+        time: v.start,
+        day: dateKey(v.start),
+        title: "방문 기록",
+        uri: "",
+        point: v.point,
+      })),
+    [visits],
   );
   if (!visit) return null;
-  const first = Math.max(0, active - 20);
+
   const near = photos
     .map((p, i) => ({ p, i }))
     .filter(({ p }) => p.time >= visit.start && p.time <= visit.end);
@@ -47,9 +47,10 @@ export function VisitBrowser({
         {new Date(visit.end).toLocaleTimeString()}
       </Text>
       <MapPanel
+        onTouch={onTouch}
         photos={points}
-        index={active - first}
-        onMarker={(i) => setIndex(first + i)}
+        index={active}
+        onMarker={(i) => setIndex(i)}
       />
       <View style={s.row}>
         <Button
