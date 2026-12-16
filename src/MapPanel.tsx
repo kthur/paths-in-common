@@ -51,7 +51,7 @@ export function MapPanel({
   return (
     <View style={{ gap: 8 }}>
       <View
-        style={{ height: 310, borderRadius: 20, overflow: "hidden" }}
+        style={{ height: 390, borderRadius: 20, overflow: "hidden" }}
         onTouchStart={() => onTouch(true)}
         onTouchEnd={(event) => {
           if (!event.nativeEvent.touches.length) onTouch(false);
@@ -69,7 +69,7 @@ export function MapPanel({
           applicationNameForUserAgent="PathsInCommon/0.1 (github.com/kthur/paths-in-common)"
           onLoadEnd={() => setReady(true)}
           onShouldStartLoadWithRequest={(r) => {
-            if (r.url.startsWith("https://www.openstreetmap.org/")) {
+            if (/^https:\/\/(www\.openstreetmap\.org|www\.arcgis\.com|github\.com)\//.test(r.url)) {
               void Linking.openURL(r.url);
               return false;
             }

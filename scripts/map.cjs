@@ -1,7 +1,14 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const base = path.dirname(require.resolve("leaflet/package.json"));
-const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><style>${fs.readFileSync(path.join(base, "dist/leaflet.css"), "utf8")}.leaflet-tooltip.count{background:transparent;box-shadow:none;border:0;color:white;font-weight:bold;font-size:11px}html,body,#map{touch-action:none;overscroll-behavior:none;overflow:hidden;height:100%;margin:0;background:#e1e6da}</style></head><body><div id="map"></div><script>${fs.readFileSync(path.join(base, "dist/leaflet.js"), "utf8")}</script><script>
+const gl=path.dirname(require.resolve("maplibre-gl"));
+const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><style>${fs.readFileSync(path.join(base, "dist/leaflet.css"), "utf8")}.leaflet-tooltip.count{background:transparent;box-shadow:none;border:0;color:white;font-weight:bold;font-size:11px}html,body,#map{touch-action:none;overscroll-behavior:none;overflow:hidden;height:100%;margin:0;background:#e1e6da}${fs.readFileSync(path.join(gl,"maplibre-gl.css"),"utf8")}
+#modes{position:absolute;top:10px;left:10px;z-index:5}
+#modes button,.pin{background:#fff;color:#203b33;border:0;border-radius:9px;padding:9px;font:bold 13px sans-serif;box-shadow:0 1px 6px #0005}
+.pin{background:#16634e;border:2px solid white;color:white;border-radius:50%;padding:0;width:19px;height:19px}
+.pin.group{width:37px;height:37px}.pin.current{background:#c45929}
+</style></head><body><div id="map"></div><div id="modes" hidden><button id="roads">일반 지도</button> <button id="tilt">평면</button></div><script>${fs.readFileSync(path.join(gl,"maplibre-gl.js"),"utf8")}</script><script>${fs.readFileSync(path.join(base, "dist/leaflet.js"), "utf8")}</script><script>
+function fallback(){
 const map=L.map('map',{zoomControl:true,dragging:true,touchZoom:true,worldCopyJump:true,attributionControl:false}).setView([36.4,127.8],6);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19}).addTo(map);
 L.control.attribution({prefix:false}).addAttribution('© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>').addTo(map);
@@ -40,6 +47,8 @@ map.on('moveend',draw);
 window.focusPhoto=(i)=>{selected=i;const p=points.find(x=>x.i===i);if(p)map.setView([p.lat,p.lon],Math.max(14,map.getZoom()),{animate:false});draw();};
 window.addPoints=(batch,reset,last)=>{if(reset)points=[];for(const p of batch)points.push(p);if(last)draw();};
 
+}
+${fs.readFileSync(path.join(__dirname,"terrain.js"),"utf8")}
 </script></body></html>`;
 const dest = path.join(__dirname, "../src/map-html.ts");
 const output = "export default " + JSON.stringify(html) + ";\n";
