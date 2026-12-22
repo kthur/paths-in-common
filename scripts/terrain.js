@@ -61,6 +61,8 @@ function startMap() {
     if(e.sourceId==="imagery" && !street && ++failures===4)switchLayer();
   });
   map.on("sourcedata",e=>{if(e.sourceId==="imagery"&&e.tile?.state==="loaded")failures=0;});
+  const heat=densityLayer(draw);
+  map.on("movestart",heat.hide);
   function draw(){
     markers.forEach(marker=>marker.remove());
     markers=[];
@@ -75,6 +77,7 @@ function startMap() {
       if(p.i===selected)group.point=p;
       groups.set(key,group);
     }
+    if(heat.paint(groups,p=>map.project([p.lon+360*Math.round((center-p.lon)/360),p.lat])))return;
     for(const {point:p,count} of groups.values()){
       const el=document.createElement("button");
       el.className="pin"+(p.i===selected?" current":"")+(count>1?" group":"");

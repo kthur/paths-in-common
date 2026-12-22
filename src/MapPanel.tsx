@@ -5,12 +5,14 @@ import { Button, s } from "./ui";
 import html from "./map-html";
 import type { Photo } from "./library";
 export function MapPanel({
+  expanded = false,
   photos,
   index,
   onMarker,
   onTouch,
 }: {
   onTouch: (active: boolean) => void;
+  expanded?: boolean;
   photos: Photo[];
   index: number;
   onMarker: (i: number) => void;
@@ -49,9 +51,12 @@ export function MapPanel({
     [],
   );
   return (
-    <View style={{ gap: 8 }}>
+    <View style={[{ gap: 8 }, expanded && { flex: 1 }]}>
       <View
-        style={{ height: 390, borderRadius: 20, overflow: "hidden" }}
+        style={[
+          { overflow: "hidden" },
+          expanded ? { flex: 1 } : { height: 390, borderRadius: 20 },
+        ]}
         onTouchStart={() => onTouch(true)}
         onTouchEnd={(event) => {
           if (!event.nativeEvent.touches.length) onTouch(false);
@@ -69,7 +74,11 @@ export function MapPanel({
           applicationNameForUserAgent="PathsInCommon/0.1 (github.com/kthur/paths-in-common)"
           onLoadEnd={() => setReady(true)}
           onShouldStartLoadWithRequest={(r) => {
-            if (/^https:\/\/(www\.openstreetmap\.org|www\.arcgis\.com|github\.com)\//.test(r.url)) {
+            if (
+              /^https:\/\/(www\.openstreetmap\.org|www\.arcgis\.com|github\.com)\//.test(
+                r.url,
+              )
+            ) {
               void Linking.openURL(r.url);
               return false;
             }

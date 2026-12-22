@@ -2,7 +2,7 @@ require("./scripts/map.cjs");
 module.exports = {
   name: "우리의 발자국",
   slug: "paths-in-common",
-  version: "0.1.0",
+  version: "0.2.0",
   orientation: "portrait",
   userInterfaceStyle: "light",
   ios: { bundleIdentifier: "app.pathsincommon.mobile", supportsTablet: true },

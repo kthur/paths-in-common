@@ -20,7 +20,7 @@ import { File, Paths } from "expo-file-system";
 import { VisitBrowser } from "./src/VisitBrowser";
 import { loadList, saveList } from "./src/cache";
 import { validDay, albums, readPhotos, type Photo } from "./src/library";
-import { MapPanel } from "./src/MapPanel";
+import { Journey } from "./src/Journey";
 import { Friends } from "./src/Friends";
 import { Button, colors, Field, s } from "./src/ui";
 import { parseVisits, type Visit } from "./src/timeline.mjs";
@@ -259,7 +259,8 @@ function Journal() {
                   onPress={() => void open()}
                 />
               </View>
-              <MapPanel
+              <Journey
+                change={change}
                 onTouch={setMovingMap}
                 photos={photos}
                 index={index}

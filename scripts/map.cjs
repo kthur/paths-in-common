@@ -4,10 +4,11 @@ const base = path.dirname(require.resolve("leaflet/package.json"));
 const gl=path.dirname(require.resolve("maplibre-gl"));
 const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><style>${fs.readFileSync(path.join(base, "dist/leaflet.css"), "utf8")}.leaflet-tooltip.count{background:transparent;box-shadow:none;border:0;color:white;font-weight:bold;font-size:11px}html,body,#map{touch-action:none;overscroll-behavior:none;overflow:hidden;height:100%;margin:0;background:#e1e6da}${fs.readFileSync(path.join(gl,"maplibre-gl.css"),"utf8")}
 #modes{position:absolute;top:10px;left:10px;z-index:5}
-#modes button,.pin{background:#fff;color:#203b33;border:0;border-radius:9px;padding:9px;font:bold 13px sans-serif;box-shadow:0 1px 6px #0005}
+#heat{position:absolute;bottom:42px;left:10px;z-index:1100}#heat,#modes button,.pin{background:#fff;color:#203b33;border:0;border-radius:9px;padding:9px;font:bold 13px sans-serif;box-shadow:0 1px 6px #0005}
 .pin{background:#16634e;border:2px solid white;color:white;border-radius:50%;padding:0;width:19px;height:19px}
 .pin.group{width:37px;height:37px}.pin.current{background:#c45929}
-</style></head><body><div id="map"></div><div id="modes" hidden><button id="roads">일반 지도</button> <button id="tilt">평면</button></div><script>${fs.readFileSync(path.join(gl,"maplibre-gl.js"),"utf8")}</script><script>${fs.readFileSync(path.join(base, "dist/leaflet.js"), "utf8")}</script><script>
+</style></head><body><div id="map"></div><button id="heat" aria-pressed="false">히트맵</button><div id="modes" hidden><button id="roads">일반 지도</button> <button id="tilt">평면</button></div><script>${fs.readFileSync(path.join(gl,"maplibre-gl.js"),"utf8")}</script><script>${fs.readFileSync(path.join(base, "dist/leaflet.js"), "utf8")}</script><script>
+${fs.readFileSync(path.join(__dirname,"heat.js"),"utf8")}
 function fallback(){
 const map=L.map('map',{zoomControl:true,dragging:true,touchZoom:true,worldCopyJump:true,attributionControl:false}).setView([36.4,127.8],6);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19}).addTo(map);
@@ -21,6 +22,8 @@ window.photoView=()=>{
 };
 const layer=L.layerGroup().addTo(map);
 let points=[], selected=-1;
+const heat=densityLayer(draw);
+map.on("movestart",heat.hide);
 function draw(){
   layer.clearLayers();
   const groups=new Map(), bounds=map.getBounds().pad(.12);
@@ -35,6 +38,7 @@ function draw(){
     if(p.i===selected)group.point=p;
     groups.set(key,group);
   }
+  if(heat.paint(groups,p=>map.latLngToContainerPoint([p.lat,p.lon+360*Math.round((center-p.lon)/360)])))return;
   for(const {point:p,count} of groups.values()){
     const color=p.i===selected?'#ab5331':'#225b48';
     const lon=p.lon+360*Math.round((center-p.lon)/360);
