@@ -4,7 +4,16 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import type { Photo } from "./library";
 import { Button, colors, s } from "./ui";
 import { MapPanel } from "./MapPanel";
-import { summary, nearestTime } from "./history.mjs";
+import { dayStarts, nearestTime, summary } from "./history.mjs";
+
+function formatClock(time: number) {
+  const d = new Date(time);
+  return (
+    String(d.getHours()).padStart(2, "0") +
+    ":" +
+    String(d.getMinutes()).padStart(2, "0")
+  );
+}
 
 export function Journey({
   photos,
@@ -25,12 +34,15 @@ export function Journey({
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [loop, setLoop] = useState(false);
+  const [showRoute, setShowRoute] = useState(true);
   const [width, setWidth] = useState(1);
   const [preview, setPreview] = useState<number | null>(null);
   const report = useMemo(() => summary(photos), [photos]);
+  const days = useMemo(() => dayStarts(photos), [photos]);
   const last = photos.length - 1;
   const current = preview ?? index;
   const photo = photos[current];
+  const dayIndex = photo ? days.findIndex((d) => d.day === photo.day) : -1;
   useEffect(() => {
     const listener = AppState.addEventListener("change", (state) => {
       if (state !== "active") setPlaying(false);
@@ -82,6 +94,11 @@ export function Journey({
           />
         )}
         <Button
+          primary={showRoute}
+          label="이동 경로"
+          onPress={() => setShowRoute((v) => !v)}
+        />
+        <Button
           label="인생 통계"
           disabled={!photo}
           onPress={() => {
@@ -99,7 +116,8 @@ export function Journey({
             />
             <View style={{ flex: 1 }}>
               <Text style={s.body}>
-                {photo.day} · {current + 1} / {photos.length}
+                {photo.day} {formatClock(photo.time)} · {current + 1} /{" "}
+                {photos.length}
               </Text>
               <Text numberOfLines={1} style={s.small}>
                 {photo.point ? photo.place || photo.title : "위치 정보 없음"}
@@ -108,6 +126,28 @@ export function Journey({
           </View>
           {last > 0 && (
             <>
+              {preview !== null && (
+                <View
+                  style={{
+                    backgroundColor: colors.light,
+                    borderColor: colors.line,
+                    borderWidth: 1,
+                    borderRadius: 10,
+                    paddingHorizontal: 10,
+                    paddingVertical: 6,
+                  }}
+                >
+                  <Text
+                    numberOfLines={1}
+                    style={[s.small, { color: colors.ink, fontWeight: "700" }]}
+                  >
+                    {photo.day} {formatClock(photo.time)} ·{" "}
+                    {photo.point
+                      ? photo.place || photo.title
+                      : "위치 정보 없음"}
+                  </Text>
+                </View>
+              )}
               <View
                 style={{ height: 38, justifyContent: "center" }}
                 accessible
@@ -190,6 +230,34 @@ export function Journey({
               </View>
               <View style={s.row}>
                 <Button
+                  label="← 이전"
+                  disabled={current <= 0}
+                  onPress={() => select(Math.max(0, current - 1))}
+                />
+                <Button
+                  label="다음 →"
+                  disabled={current >= last}
+                  onPress={() => select(Math.min(last, current + 1))}
+                />
+                <Button
+                  label="이전 날"
+                  disabled={dayIndex <= 0}
+                  onPress={() =>
+                    dayIndex > 0 && select(days[dayIndex - 1].first)
+                  }
+                />
+                <Button
+                  label="다음 날"
+                  disabled={dayIndex < 0 || dayIndex >= days.length - 1}
+                  onPress={() =>
+                    dayIndex >= 0 &&
+                    dayIndex < days.length - 1 &&
+                    select(days[dayIndex + 1].first)
+                  }
+                />
+              </View>
+              <View style={s.row}>
+                <Button
                   primary
                   label={playing ? "일시정지" : "▶ 재생"}
                   onPress={() => {
@@ -197,10 +265,14 @@ export function Journey({
                     setPlaying(!playing);
                   }}
                 />
-                <Button
-                  label={speed + "×"}
-                  onPress={() => setSpeed(speed === 4 ? 0.5 : speed * 2)}
-                />
+                {[0.5, 1, 2, 4].map((rate) => (
+                  <Button
+                    key={rate}
+                    primary={speed === rate}
+                    label={rate + "×"}
+                    onPress={() => setSpeed(rate)}
+                  />
+                ))}
                 <Button
                   primary={loop}
                   label={loop ? "반복 중" : "반복"}
@@ -218,6 +290,7 @@ export function Journey({
       expanded={full}
       photos={photos}
       index={index}
+      showRoute={showRoute}
       onTouch={onTouch}
       onMarker={(i) => {
         setPlaying(false);

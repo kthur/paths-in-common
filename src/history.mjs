@@ -39,3 +39,53 @@ export function summary(photos) {
   });
   return { days: days.size, located, meters, peak, years: [...years.values()] };
 }
+
+export function buildRouteSegments(photos, options = {}) {
+  const maxGapMs =
+    typeof options?.maxGapMs === "number" && Number.isFinite(options.maxGapMs)
+      ? options.maxGapMs
+      : 12 * 3600 * 1000;
+  const segments = [];
+  let current = null;
+  let prev = null;
+  for (let i = 0; i < photos.length; i++) {
+    const p = photos[i];
+    if (
+      !p?.point ||
+      !Number.isFinite(p.point.latitude) ||
+      !Number.isFinite(p.point.longitude)
+    )
+      continue;
+    if (
+      !prev ||
+      p.day !== prev.day ||
+      Math.abs(p.time - prev.time) > maxGapMs
+    ) {
+      if (current && current.points.length >= 2) segments.push(current);
+      current = { day: p.day, points: [] };
+    }
+    current.points.push({
+      i,
+      lat: p.point.latitude,
+      lon: p.point.longitude,
+      time: p.time,
+    });
+    prev = p;
+  }
+  if (current && current.points.length >= 2) segments.push(current);
+  return segments;
+}
+
+export function dayStarts(photos) {
+  const byDay = new Map();
+  photos.forEach((p, i) => {
+    let entry = byDay.get(p.day);
+    if (!entry) {
+      entry = { day: p.day, first: i, count: 0, located: 0 };
+      byDay.set(p.day, entry);
+    }
+    entry.count++;
+    if (p.point) entry.located++;
+  });
+  return [...byDay.values()];
+}

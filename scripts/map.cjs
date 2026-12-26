@@ -21,6 +21,7 @@ window.photoView=()=>{
   map.fitBounds(bounds,{padding:[30,30],maxZoom:16,animate:false});
 };
 const layer=L.layerGroup().addTo(map);
+const routeLayer=L.layerGroup().addTo(map);
 let points=[], selected=-1;
 const heat=densityLayer(draw);
 map.on("movestart",heat.hide);
@@ -50,6 +51,26 @@ function draw(){
 map.on('moveend',draw);
 window.focusPhoto=(i)=>{selected=i;const p=points.find(x=>x.i===i);if(p)map.setView([p.lat,p.lon],Math.max(14,map.getZoom()),{animate:false});draw();};
 window.addPoints=(batch,reset,last)=>{if(reset)points=[];for(const p of batch)points.push(p);if(last)draw();};
+window.setRoute=(segments)=>{
+  routeLayer.clearLayers();
+  if(!Array.isArray(segments))return;
+  for(const seg of segments){
+    if(!Array.isArray(seg)||seg.length<2)continue;
+    const latlngs=[];
+    let prevLon=null;
+    for(const pt of seg){
+      if(!pt||typeof pt.lat!=='number'||typeof pt.lon!=='number')continue;
+      let lon=pt.lon;
+      if(prevLon!==null)lon+=360*Math.round((prevLon-lon)/360);
+      prevLon=lon;
+      latlngs.push([pt.lat,lon]);
+    }
+    if(latlngs.length>=2){
+      L.polyline(latlngs,{color:'#ffffff',weight:5,opacity:0.85,lineCap:'round',lineJoin:'round'}).addTo(routeLayer);
+      L.polyline(latlngs,{color:'#c45929',weight:3,opacity:0.92,lineCap:'round',lineJoin:'round'}).addTo(routeLayer);
+    }
+  }
+};
 
 }
 ${fs.readFileSync(path.join(__dirname,"terrain.js"),"utf8")}

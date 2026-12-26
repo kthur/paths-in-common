@@ -36,13 +36,63 @@ function startMap() {
   const tilt=document.getElementById("tilt"), roads=document.getElementById("roads");
   let points=[], selected=-1, raised=true, street=false, markers=[];
   let byIndex=new Map();
+  let styleLoaded=false, pendingRoute=null;
+  function buildRouteGeoJson(segments){
+    const features=[];
+    if(Array.isArray(segments)){
+      for(const seg of segments){
+        if(!Array.isArray(seg)||seg.length<2)continue;
+        const coords=[];
+        let prevLon=null;
+        for(const pt of seg){
+          if(!pt||typeof pt.lat!=="number"||typeof pt.lon!=="number")continue;
+          let lon=pt.lon;
+          if(prevLon!==null)lon+=360*Math.round((prevLon-lon)/360);
+          prevLon=lon;
+          coords.push([lon,pt.lat]);
+        }
+        if(coords.length>=2){
+          features.push({type:"Feature",geometry:{type:"LineString",coordinates:coords},properties:{}});
+        }
+      }
+    }
+    return {type:"FeatureCollection",features};
+  }
+  function applyRoute(segments){
+    const data=buildRouteGeoJson(segments);
+    const source=map.getSource("journey-route");
+    if(source){
+      source.setData(data);
+    }else{
+      map.addSource("journey-route",{type:"geojson",data});
+      map.addLayer({
+        id:"journey-route-casing",
+        type:"line",
+        source:"journey-route",
+        layout:{"line-cap":"round","line-join":"round"},
+        paint:{"line-color":"#ffffff","line-width":5,"line-opacity":0.85}
+      });
+      map.addLayer({
+        id:"journey-route-line",
+        type:"line",
+        source:"journey-route",
+        layout:{"line-cap":"round","line-join":"round"},
+        paint:{"line-color":"#c45929","line-width":3,"line-opacity":0.92}
+      });
+    }
+  }
   function terrain() {
     map.setTerrain(raised ? {source:"height",exaggeration:1.25}:null);
     tilt.textContent=raised?"평면":"3D 지형";
   }
   map.once("style.load",()=>{
+    styleLoaded=true;
     terrain();
     controls.hidden=false;
+    if(pendingRoute!==null){
+      applyRoute(pendingRoute);
+      pendingRoute=null;
+    }
   });
   tilt.onclick=()=>{
     raised=map.getPitch()<5 || !raised;
@@ -102,6 +152,10 @@ function startMap() {
     const p=byIndex.get(i);
     if(p)map.jumpTo({center:[p.lon,p.lat],zoom:Math.max(14,map.getZoom())});
     draw();
+  };
+  window.setRoute=segments=>{
+    if(!styleLoaded){pendingRoute=segments;return;}
+    applyRoute(segments);
   };
   window.worldView=()=>map.jumpTo({center:[0,0],zoom:Math.log2(Math.min(innerWidth,innerHeight)/512),bearing:0,pitch:0});
   window.photoView=()=>{

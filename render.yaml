@@ -5,6 +5,17 @@ services:
     plan: free
     buildCommand: node --version
     startCommand: node server/index.mjs
+    healthCheckPath: /health
     envVars:
       - key: NODE_VERSION
         value: 22
+      # 무료 플랜은 디스크가 임시 스토리지이므로 기본값은 memory를 유지합니다.
+      # 유료 플랜 + Persistent Disk 마운트 시 ROOM_STORE=sqlite, SQLITE_PATH=/var/data/rooms.sqlite로 전환하세요.
+      - key: ROOM_STORE
+        value: memory
+      # - key: SQLITE_PATH
+      #   value: /var/data/rooms.sqlite
+    # disk:
+    #   name: rooms-data
+    #   mountPath: /var/data
+    #   sizeGB: 1

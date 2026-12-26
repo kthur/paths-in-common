@@ -1,23 +1,62 @@
-import React, { useEffect, useState } from "react";
-import { Alert, Text, View } from "react-native";
-import Storage from "@react-native-async-storage/async-storage";
-import { Button, s } from "./ui";
+import React, { useCallback, useEffect, useState } from "react";
+import { Alert, FlatList, Image, Text, View } from "react-native";
+import { Button, colors, s } from "./ui";
 import type { Photo } from "./library";
 import { makeAlbum, makePoster } from "./album";
+import {
+  loadKeepsakes,
+  removeKeepsakeYear,
+  saveKeepsakes,
+  vaultYearStats,
+} from "./cache";
+import { sampleYearAlbum, type VaultYearStat } from "./vault-logic.mjs";
 
 export function Vault({ selected, note }: { selected: Photo[]; note: string }) {
-  const [vault, setVault] = useState<Photo[]>([]),
-    [ready, setReady] = useState(false),
-    [busy, setBusy] = useState(false);
+  const [stats, setStats] = useState<VaultYearStat[]>([]);
+  const [yearItems, setYearItems] = useState<Photo[]>([]);
+  const [ready, setReady] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [year, setYear] = useState("");
-  useEffect(() => {
-    Storage.getItem("keepsakes")
-      .then((v) => {
-        if (v) setVault(JSON.parse(v));
-        setReady(true);
-      })
-      .catch(() => Alert.alert("보관함을 읽을 수 없어요."));
+
+  const reloadVault = useCallback(async (preferredYear?: string) => {
+    const nextStats = await vaultYearStats();
+    setStats(nextStats);
+    const targetYear =
+      preferredYear && nextStats.some((st) => st.year === preferredYear)
+        ? preferredYear
+        : (nextStats[0]?.year ?? "");
+    setYear(targetYear);
+    if (targetYear) {
+      setYearItems(await loadKeepsakes(targetYear));
+    } else {
+      setYearItems([]);
+    }
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const nextStats = await vaultYearStats();
+        if (!active) return;
+        setStats(nextStats);
+        const firstYear = nextStats[0]?.year ?? "";
+        setYear(firstYear);
+        if (firstYear) {
+          const items = await loadKeepsakes(firstYear);
+          if (!active) return;
+          setYearItems(items);
+        }
+        setReady(true);
+      } catch {
+        if (active) Alert.alert("보관함을 읽을 수 없어요.");
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const action = async (fn: () => Promise<void>) => {
     setBusy(true);
     try {
@@ -28,24 +67,18 @@ export function Vault({ selected, note }: { selected: Photo[]; note: string }) {
       setBusy(false);
     }
   };
-  const save = async (list: Photo[]) => {
-    await Storage.setItem("keepsakes", JSON.stringify(list));
-    setVault(list);
-  };
-  const years = Array.from(new Set(vault.map((p) => p.day.slice(0, 4))))
-    .sort()
-    .reverse();
-  const active = year && years.includes(year) ? year : years[0];
-  const items = vault
-    .filter((p) => p.day.startsWith(active || "---"))
-    .sort((a, b) => a.time - b.time);
-  const album =
-    items.length <= 12
-      ? items
-      : Array.from(
-          { length: 12 },
-          (_, i) => items[Math.round((i * (items.length - 1)) / 11)],
-        );
+
+  const selectYear = (y: string) =>
+    void action(async () => {
+      setYear(y);
+      setYearItems(await loadKeepsakes(y));
+    });
+
+  const active =
+    year && stats.some((st) => st.year === year) ? year : (stats[0]?.year ?? "");
+  const activeStat = stats.find((st) => st.year === active);
+  const album = sampleYearAlbum(yearItems, 12);
+
   return (
     <View style={s.card}>
       <Text style={s.sub}>연도별 보관함</Text>
@@ -59,10 +92,9 @@ export function Vault({ selected, note }: { selected: Photo[]; note: string }) {
           label="선택 사진 보관"
           onPress={() =>
             void action(async () => {
-              const merged = new Map(vault.map((p) => [p.id, p]));
-              selected.forEach((p) => merged.set(p.id, p));
-              await save([...merged.values()]);
-              setYear(selected[0].day.slice(0, 4));
+              await saveKeepsakes(selected);
+              const firstYear = selected[0]?.day?.slice(0, 4);
+              await reloadVault(firstYear);
             })
           }
         />
@@ -72,24 +104,53 @@ export function Vault({ selected, note }: { selected: Photo[]; note: string }) {
           onPress={() => void action(() => makePoster(selected, note))}
         />
       </View>
-      {!!years.length && (
+      {!!stats.length && activeStat && (
         <>
           <View style={s.row}>
-            {years.map((y) => (
+            {stats.map((st) => (
               <Button
-                key={y}
-                primary={y === active}
-                label={y}
-                onPress={() => setYear(y)}
+                key={st.year}
+                primary={st.year === active}
+                label={st.year}
+                disabled={busy}
+                onPress={() => selectYear(st.year)}
               />
             ))}
           </View>
           <Text style={s.body}>
-            {active}년의 기억 · {items.length}장
+            {active}년의 기억 · 사진 {activeStat.count}장 · 위치{" "}
+            {activeStat.located}장 · 장소 {activeStat.places}곳
           </Text>
+          {album.length > 0 && (
+            <FlatList
+              horizontal
+              data={album}
+              keyExtractor={(p) => p.id}
+              showsHorizontalScrollIndicator={false}
+              renderItem={({ item: p }) => (
+                <View style={{ marginRight: 8, width: 72 }}>
+                  <Image
+                    source={{ uri: p.uri }}
+                    style={{
+                      width: 72,
+                      height: 72,
+                      borderRadius: 10,
+                      backgroundColor: colors.light,
+                    }}
+                  />
+                  <Text
+                    numberOfLines={1}
+                    style={[s.small, { fontSize: 11, marginTop: 2 }]}
+                  >
+                    {p.place || p.day}
+                  </Text>
+                </View>
+              )}
+            />
+          )}
           <View style={s.row}>
             <Button
-              disabled={busy}
+              disabled={busy || !album.length}
               label="연간 앨범 공유"
               onPress={() =>
                 void action(() =>
@@ -112,9 +173,10 @@ export function Vault({ selected, note }: { selected: Photo[]; note: string }) {
                     {
                       text: "지우기",
                       onPress: () =>
-                        void action(() =>
-                          save(vault.filter((p) => !p.day.startsWith(active))),
-                        ),
+                        void action(async () => {
+                          await removeKeepsakeYear(active);
+                          await reloadVault();
+                        }),
                     },
                   ],
                 )

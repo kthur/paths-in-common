@@ -3,20 +3,28 @@ import { Linking, View } from "react-native";
 import { WebView } from "react-native-webview";
 import { Button, s } from "./ui";
 import html from "./map-html";
+import { buildRouteSegments } from "./history.mjs";
 import type { Photo } from "./library";
+
+export type MapPanelProps = {
+  onTouch: (active: boolean) => void;
+  expanded?: boolean;
+  photos: Photo[];
+  index: number;
+  onMarker: (i: number) => void;
+  showRoute?: boolean;
+  height?: number;
+};
+
 export function MapPanel({
   expanded = false,
   photos,
   index,
   onMarker,
   onTouch,
-}: {
-  onTouch: (active: boolean) => void;
-  expanded?: boolean;
-  photos: Photo[];
-  index: number;
-  onMarker: (i: number) => void;
-}) {
+  showRoute = false,
+  height = 390,
+}: MapPanelProps) {
   useEffect(() => () => onTouch(false), [onTouch]);
   const ref = useRef<WebView>(null);
   const [ready, setReady] = useState(false);
@@ -42,6 +50,21 @@ export function MapPanel({
       );
     }
   }, [points, ready]);
+  const route = useMemo(
+    () =>
+      showRoute
+        ? buildRouteSegments(photos).map((segment) =>
+            segment.points.map((p) => ({ lat: p.lat, lon: p.lon })),
+          )
+        : [],
+    [photos, showRoute],
+  );
+  useEffect(() => {
+    if (!ready) return;
+    ref.current?.injectJavaScript(
+      "window.setRoute(" + JSON.stringify(route) + ");true;",
+    );
+  }, [route, ready]);
   useEffect(() => {
     if (ready)
       ref.current?.injectJavaScript("window.focusPhoto(" + index + ");true;");
@@ -55,7 +78,7 @@ export function MapPanel({
       <View
         style={[
           { overflow: "hidden" },
-          expanded ? { flex: 1 } : { height: 390, borderRadius: 20 },
+          expanded ? { flex: 1 } : { height, borderRadius: 20 },
         ]}
         onTouchStart={() => onTouch(true)}
         onTouchEnd={(event) => {

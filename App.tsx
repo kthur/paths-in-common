@@ -46,10 +46,26 @@ function Journal() {
     [reveal, setReveal] = useState(false);
   const [note, setNote] = useState(""),
     [chosen, setChosen] = useState<string[]>([]);
+  const [pendingInvite, setPendingInvite] = useState("");
   const photo = photos[index];
   const [page, setPage] = useState(0);
   const [place, setPlace] = useState(""),
     [details, setDetails] = useState(false);
+  useEffect(() => {
+    const handleUrl = (url: string | null) => {
+      if (url && /^paths-in-common:\/\/compare\b/i.test(url)) {
+        setPendingInvite(url);
+        setTab("friend");
+      }
+    };
+    void Linking.getInitialURL()
+      .then(handleUrl)
+      .catch(() => {});
+    const sub = Linking.addEventListener("url", (event) =>
+      handleUrl(event.url),
+    );
+    return () => sub.remove();
+  }, []);
   useEffect(() => {
     setPlace(photo?.place || "");
     setDetails(false);
@@ -242,7 +258,11 @@ function Journal() {
       </View>
       {!!busy && <Text style={s.small}>{busy}</Text>}
       {tab === "friend" ? (
-        <Friends photos={photos} />
+        <Friends
+          photos={photos}
+          inviteUrl={pendingInvite}
+          onInviteConsumed={() => setPendingInvite("")}
+        />
       ) : (
         <ScrollView
           scrollEnabled={!movingMap}
